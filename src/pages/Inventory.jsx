@@ -22,10 +22,8 @@ import {
   useWorkspace,
 } from '../lib/workspace.jsx'
 
-// [ADDED] Low-stock threshold set to 10 units
 const LOW_STOCK_THRESHOLD = 10
 
-// [ADDED] Therapeutic medicine categories dropdown options
 const THERAPEUTIC_TYPES = [
   'Antimicrobials (Antibiotics & Antivirals)',
   'Cardiovascular & Antihypertensive Medicines',
@@ -36,7 +34,6 @@ const THERAPEUTIC_TYPES = [
   'Dermatological, Ophthalmic, Vestibular, Hemostatic, Immunosuppressant & Local Anesthetic Medicines',
 ]
 
-// [ADDED] Dosage form types dropdown options
 const DOSAGE_FORM_TYPES = [
   'Tablets (Standard, Film-Coated, Chewable, Modified Release)',
   'Capsules',
@@ -50,9 +47,10 @@ const DOSAGE_FORM_TYPES = [
 ]
 
 export default function Inventory() {
-  const { batches, supplies, adjustments, dispensing, can } = useWorkspace()
+  const { batches, supplies, adjustments, dispensing, patients, can } = useWorkspace()
   const [q, setQ] = useState('')
   const [dialog, setDialog] = useState(null) // { type, supply_id?, batch? }
+  const [showAllDispensing, setShowAllDispensing] = useState(false)
   const today = todayISO()
 
   const rows = useMemo(() => {
@@ -75,12 +73,12 @@ export default function Inventory() {
   }, [batches, supplies, q, today])
 
   const expired = rows.filter((r) => r.expired)
+
   const totalByItem = (id) =>
     batches
       .filter((b) => b.supply_id === id && !isExpired(b, today))
       .reduce((s, b) => s + b.quantity_on_hand, 0)
 
-  // [UPDATED] Use LOW_STOCK_THRESHOLD (10) instead of s.reorder_level
   const isLowStock = (id) => totalByItem(id) <= LOW_STOCK_THRESHOLD
   const lowItems = supplies.filter((s) => isLowStock(s.supply_id))
 
@@ -108,7 +106,6 @@ export default function Inventory() {
       ic: 'text-emerald-600',
     },
     {
-      // [UPDATED] Shows 10-unit low stock threshold
       n: lowItems.length,
       label: 'Items at reorder level (≤ 10)',
       icon: TriangleAlert,
@@ -162,15 +159,17 @@ export default function Inventory() {
             placeholder="Search medicine or batch…"
           />
         </label>
-        {/* [REMOVED] "Dispense to patient" button beside "Receive supplies" */}
+
         {can('inventory.receive') && (
           <button
+            type="button"
             onClick={() => setDialog({ type: 'receive' })}
             className="ml-auto inline-flex items-center gap-2 rounded-xl bg-indigo-deep px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-900/20 hover:brightness-110"
           >
             <PackagePlus className="h-4 w-4" /> Receive supplies
           </button>
         )}
+
         {!can('inventory.receive') && !can('inventory.dispense') && (
           <span className="ml-auto rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-500">
             Read-only for your role
@@ -182,7 +181,6 @@ export default function Inventory() {
         <div className="flex items-end justify-between px-6 pt-5">
           <div>
             <h2 className="text-lg font-extrabold">Medicine &amp; supply stock</h2>
-            {/* [UPDATED] Added low-stock threshold note */}
             <p className="text-xs text-slate-500">
               FEFO: batches with the earliest expiry appear first · Low stock threshold:{' '}
               {LOW_STOCK_THRESHOLD} units
@@ -192,6 +190,7 @@ export default function Inventory() {
             Sorted by expiry
           </p>
         </div>
+
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[820px] text-sm">
             <thead>
@@ -206,7 +205,6 @@ export default function Inventory() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => {
-                // [UPDATED] Use isLowStock(r.supply_id) (<= 10)
                 const low = !r.expired && isLowStock(r.supply_id)
                 const isNext = nextBatch.get(r.supply_id) === r.batch_id
                 return (
@@ -265,6 +263,7 @@ export default function Inventory() {
                     <td className="space-x-2 whitespace-nowrap px-6 text-right">
                       {can('inventory.dispense') && (
                         <button
+                          type="button"
                           disabled={r.expired}
                           title={
                             r.expired
@@ -281,6 +280,7 @@ export default function Inventory() {
                       )}
                       {can('inventory.adjust') && (
                         <button
+                          type="button"
                           onClick={() => setDialog({ type: 'adjust', batch: r })}
                           className="btn-ghost py-1.5 text-xs"
                         >
@@ -294,6 +294,7 @@ export default function Inventory() {
             </tbody>
           </table>
         </div>
+
         <div className="m-6 flex gap-3 rounded-xl bg-rose-100/70 p-4 text-sm">
           <TriangleAlert className="h-5 w-5 shrink-0 text-rose-600" />
           <div>
@@ -308,29 +309,80 @@ export default function Inventory() {
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <AuditList
-          title="Recent dispensing"
-          icon={Pill}
-          items={dispensing.slice(0, 6).map((d) => ({
-            id: d.transaction_id,
-            main: `${supplyById(d.supply_id)?.item_name} × ${d.quantity_dispensed}${
-              d.dosage_form ? ` (${d.dosage_form})` : ''
-            }`,
-            sub: `${[d.therapeutic_type, batches.find((b) => b.batch_id === d.batch_id)?.batch_number]
-              .filter(Boolean)
-              .join(' · ')} · ${d.patient_id || 'walk-in'} · ${userName(d.dispensed_by)}`,
-            at: d.dispensed_at,
-            pending: d.sync_status === 'pending',
-          }))}
-        />
-        <AuditList
+        <section className="card p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-base font-extrabold">
+              <Pill className="h-4 w-4 text-indigo-500" /> Recent dispensing
+            </h3>
+            {dispensing.length > 6 && (
+              <button
+                type="button"
+                onClick={() => setShowAllDispensing((v) => !v)}
+                className="text-xs font-bold text-indigo-600 hover:underline"
+              >
+                {showAllDispensing ? 'Show top 6' : `View all (${dispensing.length})`}
+              </button>
+            )}
+          </div>
+
+          <ul className="mt-3 divide-y divide-slate-100">
+            {(showAllDispensing ? dispensing : dispensing.slice(0, 6)).map((d) => {
+              const batchObj = batches.find((b) => b.batch_id === d.batch_id)
+              const patientObj = patients.find((p) => p.patient_id === d.patient_id)
+              const supplyName = supplyById(d.supply_id)?.item_name || d.supply_id
+              const patientName =
+                patientObj?.full_name ||
+                `${patientObj?.first_name || ''} ${patientObj?.last_name || ''}`.trim() ||
+                d.patient_id
+              const patientLabel = patientObj
+                ? `${patientName} (${d.patient_id})`
+                : d.patient_id || 'walk-in'
+
+              return (
+                <li
+                  key={d.transaction_id}
+                  className="flex items-start gap-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold">
+                      {supplyName} × {d.quantity_dispensed}
+                      {d.dosage_form ? ` (${d.dosage_form})` : ''}
+                    </p>
+                    <p className="truncate text-slate-500">
+                      {[
+                        d.therapeutic_type,
+                        batchObj?.batch_number || d.batch_id,
+                        `Patient: ${patientLabel}`,
+                        d.visit_id ? `Visit: ${d.visit_id}` : null,
+                        `By: ${userName(d.dispensed_by)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  {d.sync_status === 'pending' && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-700">
+                      PENDING
+                    </span>
+                  )}
+                  <span className="whitespace-nowrap text-slate-400">
+                    {fmtDate(d.dispensed_at)}
+                  </span>
+                </li>
+              )
+            })}
+            {dispensing.length === 0 && (
+              <li className="py-4 text-sm text-slate-400">Nothing recorded yet.</li>
+            )}
+          </ul>
+        </section>
+
+       <AuditList
           title="Stock adjustment audit trail"
           icon={History}
           items={adjustments.slice(0, 6).map((a) => ({
             id: a.adjustment_id,
-            main: `${
-              batches.find((b) => b.batch_id === a.batch_id)?.batch_number
-            }: ${a.previous_qty} → ${a.adjusted_qty} (${a.reason})`,
+            main: `${batches.find((b) => b.batch_id === a.batch_id)?.batch_number || a.batch_id}: ${a.previous_qty} → ${a.adjusted_qty} (${a.reason})`,
             sub: `${a.note || 'No note'} · ${userName(a.adjusted_by)}`,
             at: a.adjusted_at,
           }))}
@@ -363,7 +415,7 @@ function AuditList({ title, icon: Icon, items }) {
         {items.map((i) => (
           <li key={i.id} className="flex items-start gap-3 py-2.5 text-xs">
             <div className="min-w-0 flex-1">
-              <p className="font-bold text-sm">{i.main}</p>
+              <p className="text-sm font-bold">{i.main}</p>
               <p className="truncate text-slate-500">{i.sub}</p>
             </div>
             {i.pending && (
@@ -386,7 +438,6 @@ function AuditList({ title, icon: Icon, items }) {
 
 function ReceiveDialog({ onClose }) {
   const { supplies, receiveBatch } = useWorkspace()
-  // [UPDATED] User enters exact medicine name, medicine type, dosage type, and dosages in batch
   const [f, setF] = useState({
     supply_id: '',
     item_name: '',
@@ -398,33 +449,39 @@ function ReceiveDialog({ onClose }) {
     quantity: '',
   })
   const [err, setErr] = useState('')
+
   const set = (k) => (e) => {
-    setF({ ...f, [k]: e.target.value })
+    setF((prev) => ({ ...prev, [k]: e.target.value }))
     setErr('')
   }
+
   const handleNameChange = (e) => {
     const val = e.target.value
     const found = supplies.find(
       (s) => s.item_name.toLowerCase() === val.trim().toLowerCase()
     )
-    setF({
-      ...f,
+    setF((prev) => ({
+      ...prev,
       item_name: val,
       supply_id: found ? found.supply_id : '',
-    })
+    }))
     setErr('')
   }
+
   const submit = (e) => {
     e.preventDefault()
     const totalDosages = Number(f.dosages_in_batch || f.quantity)
-    if (!f.item_name.trim())
+    if (!f.item_name.trim()) {
       return setErr('Enter the exact name of the medicine.')
-    if (f.expiration_date <= todayISO())
+    }
+    if (!f.expiration_date || f.expiration_date <= todayISO()) {
       return setErr(
         'This batch is already expired and cannot be received into usable stock.'
       )
-    if (!(totalDosages > 0))
+    }
+    if (!(totalDosages > 0)) {
       return setErr('Enter how many dosages are in this batch (greater than zero).')
+    }
     receiveBatch({
       ...f,
       dosages_in_batch: totalDosages,
@@ -432,12 +489,14 @@ function ReceiveDialog({ onClose }) {
     })
     onClose()
   }
+
   return (
     <Modal open onClose={onClose} label="Receive supplies">
       <form onSubmit={submit}>
         <h2 className="text-xl font-extrabold">Receive supplies</h2>
         <p className="text-sm text-slate-500">
-          Enter the exact medicine name, choose its medicine type and dosage type, and specify how many dosages are in the batch.
+          Enter the exact medicine name, choose its medicine type and dosage type,
+          and specify how many dosages are in the batch.
         </p>
         <div className="mt-5 space-y-3">
           <div>
@@ -524,7 +583,9 @@ function ReceiveDialog({ onClose }) {
           <button type="button" onClick={onClose} className="btn-ghost">
             Cancel
           </button>
-          <button className="btn-dark py-2">Receive batch</button>
+          <button type="submit" className="btn-dark py-2">
+            Receive batch
+          </button>
         </div>
       </form>
     </Modal>
@@ -533,23 +594,26 @@ function ReceiveDialog({ onClose }) {
 
 function DispenseDialog({ initialSupply, onClose }) {
   const { supplies, batches, patients, visits, dispense } = useWorkspace()
-  const [supply_id, setSupply] = useState(initialSupply || 'MED-01')
-  // [ADDED] State for Therapeutic Type and Dosage Form Type
+  const today = todayISO()
+  const [supply_id, setSupply] = useState(
+    initialSupply || supplies[0]?.supply_id || 'MED-01'
+  )
   const [therapeutic_type, setTherapeuticType] = useState(THERAPEUTIC_TYPES[0])
   const [dosage_form, setDosageForm] = useState(DOSAGE_FORM_TYPES[0])
   const [quantity, setQty] = useState(initialSupply === undefined ? 40 : 1)
   const [patient_id, setPatient] = useState('')
   const [done, setDone] = useState(null)
+
   const supply = supplyById(supply_id)
   const plan = planFefo(batches, supply_id, Number(quantity) || 0)
   const expiredHere = batches.filter(
-    (b) => b.supply_id === supply_id && isExpired(b) && b.quantity_on_hand > 0
+    (b) => b.supply_id === supply_id && isExpired(b, today) && b.quantity_on_hand > 0
   )
   const lastVisit = visits
     .filter((v) => v.patient_id === patient_id)
     .sort((a, b) => b.visit_date.localeCompare(a.visit_date))[0]
 
-  if (done)
+  if (done) {
     return (
       <Modal open onClose={onClose} label="Dispensed">
         <div className="text-center">
@@ -557,9 +621,8 @@ function DispenseDialog({ initialSupply, onClose }) {
             <CircleCheck className="h-6 w-6" />
           </span>
           <h2 className="mt-3 text-xl font-extrabold">
-            Dispensed {quantity} {supply.unit}s
+            Dispensed {quantity} {supply?.unit}s
           </h2>
-          {/* [ADDED] Display selected therapeutic type and dosage form */}
           <p className="mt-1 text-xs text-slate-500">
             {therapeutic_type} · {dosage_form}
           </p>
@@ -573,12 +636,13 @@ function DispenseDialog({ initialSupply, onClose }) {
               </li>
             ))}
           </ul>
-          <button onClick={onClose} className="btn-dark mt-5">
+          <button type="button" onClick={onClose} className="btn-dark mt-5">
             Done
           </button>
         </div>
       </Modal>
     )
+  }
 
   return (
     <Modal open onClose={onClose} label="Dispense supply">
@@ -601,7 +665,7 @@ function DispenseDialog({ initialSupply, onClose }) {
             ))}
           </select>
         </div>
-        {/* [ADDED] Therapeutic Type dropdown */}
+
         <div>
           <label className="label">Therapeutic type</label>
           <select
@@ -616,7 +680,7 @@ function DispenseDialog({ initialSupply, onClose }) {
             ))}
           </select>
         </div>
-        {/* [ADDED] Dosage Form Type dropdown paired with Dosage / Quantity */}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label">Dosage form type</label>
@@ -633,9 +697,7 @@ function DispenseDialog({ initialSupply, onClose }) {
             </select>
           </div>
           <div>
-            <label className="label">
-              Dosage / Quantity ({supply.unit}s)
-            </label>
+            <label className="label">Dosage / Quantity ({supply?.unit}s)</label>
             <input
               type="number"
               min="1"
@@ -645,6 +707,7 @@ function DispenseDialog({ initialSupply, onClose }) {
             />
           </div>
         </div>
+
         <div>
           <label className="label">Patient (optional)</label>
           <select
@@ -697,7 +760,7 @@ function DispenseDialog({ initialSupply, onClose }) {
         )}
         {!plan.ok && (
           <p className="mt-2 text-sm font-semibold text-rose-700">
-            Only {plan.available} usable {supply.unit}s available.
+            Only {plan.available} usable {supply?.unit}s available.
           </p>
         )}
       </div>
@@ -706,8 +769,8 @@ function DispenseDialog({ initialSupply, onClose }) {
         <button type="button" onClick={onClose} className="btn-ghost">
           Cancel
         </button>
-        {/* [UPDATED] Include therapeutic_type and dosage_form in dispense() */}
         <button
+          type="button"
           disabled={!plan.ok || !(Number(quantity) > 0)}
           onClick={() =>
             setDone(
@@ -735,6 +798,7 @@ function AdjustDialog({ batch, onClose }) {
   const [qty, setQty] = useState(batch.quantity_on_hand)
   const [reason, setReason] = useState('Physical Count')
   const [note, setNote] = useState('')
+
   const submit = (e) => {
     e.preventDefault()
     adjustStock({
@@ -745,12 +809,13 @@ function AdjustDialog({ batch, onClose }) {
     })
     onClose()
   }
+
   return (
     <Modal open onClose={onClose} label="Adjust stock">
       <form onSubmit={submit}>
         <h2 className="text-xl font-extrabold">Physical stock adjustment</h2>
         <p className="text-sm text-slate-500">
-          {batch.supply.item_name} ·{' '}
+          {batch.supply?.item_name || batch.supply_id} ·{' '}
           <span className="font-mono">{batch.batch_number}</span> · system count{' '}
           {batch.quantity_on_hand}
         </p>
@@ -773,9 +838,9 @@ function AdjustDialog({ batch, onClose }) {
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             >
-              <option>Physical Count</option>
-              <option>Damaged</option>
-              <option>Audit</option>
+              <option value="Physical Count">Physical Count</option>
+              <option value="Damaged">Damaged</option>
+              <option value="Audit">Audit</option>
             </select>
           </div>
           <div className="sm:col-span-2">
@@ -797,7 +862,9 @@ function AdjustDialog({ batch, onClose }) {
           <button type="button" onClick={onClose} className="btn-ghost">
             Cancel
           </button>
-          <button className="btn-dark py-2">Record adjustment</button>
+          <button type="submit" className="btn-dark py-2">
+            Record adjustment
+          </button>
         </div>
       </form>
     </Modal>

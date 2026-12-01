@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, ClipboardList, Database, Lock, Stethoscope, Users, HeartPulse } from 'lucide-react'
-import Modal from './Modal.jsx'
-import { PulseMark } from './Logo.jsx'
+import Modal from "../components/Modal.jsx";
+import { PulseMark } from "../components/Logo.jsx";
 import { DEMO_PASSWORD, ROLES, USERS } from '../data/fixtures.js'
 import { useWorkspace } from '../lib/workspace.jsx'
 
@@ -15,12 +15,12 @@ const ROLE_ICON = {
 }
 
 // Allowed route prefixes per role (used by both RoleGuard and your Sidebar)
+// Allowed route prefixes per role (used by both RoleGuard and your Sidebar)
 export const ALLOWED_ROUTES = {
   [ROLES.DOCTOR]: ['/app', '/app/patients', '/app/inventory', '/app/sync'],
   [ROLES.REGISTRATION]: ['/app', '/app/patients', '/app/inventory', '/app/sync'],
-  [ROLES.CLINICAL]: ['/app', '/app/patients', '/app/inventory', '/app/sync'],
   [ROLES.CLERK]: ['/app/inventory'],
-  [ROLES.CONTROLLER]: ['/app', '/app/sync'], // Excludes /app/patients and /app/inventory
+  [ROLES.CONTROLLER]: ['/app', '/app/patients', '/app/sync'],
 }
 
 export const homeFor = (role) => {

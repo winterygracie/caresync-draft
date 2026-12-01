@@ -13,16 +13,33 @@ export default function Patients() {
   const [registerOpen, setRegisterOpen] = useState(params.get('register') === '1')
   const [visitFor, setVisitFor] = useState(null)
 
-  useEffect(() => { if (params.get('register')) setParams({}, { replace: true }) }, []) // eslint-disable-line
+  useEffect(() => {
+    if (params.get('register')) setParams({}, { replace: true })
+  }, []) // eslint-disable-line
 
-  const visitCount = useMemo(() => visits.reduce((m, v) => m.set(v.patient_id, (m.get(v.patient_id) || 0) + 1), new Map()), [visits])
+  const visitCount = useMemo(
+    () =>
+      (visits ?? []).reduce((m, v) => {
+        m.set(v.patient_id, (m.get(v.patient_id) ?? 0) + 1)
+        return m
+      }, new Map()),
+    [visits]
+  )
+
   const results = useMemo(() => {
     const t = q.trim().toLowerCase()
-    const list = [...patients].sort((a, b) => a.patient_id.localeCompare(b.patient_id))
+    const list = [...(patients ?? [])].sort((a, b) =>
+      String(a.patient_id ?? '').localeCompare(String(b.patient_id ?? ''))
+    )
     if (!t) return list
-    return list.filter((p) => p.patient_id.toLowerCase().includes(t) || `${p.first_name} ${p.last_name}`.toLowerCase().includes(t) || `${p.last_name} ${p.first_name}`.toLowerCase().includes(t))
+    return list.filter(
+      (p) =>
+        String(p.patient_id ?? '').toLowerCase().includes(t) ||
+        `${p.first_name ?? ''} ${p.last_name ?? ''}`.toLowerCase().includes(t)
+    )
   }, [patients, q])
-  const selected = patients.find((p) => p.patient_id === selectedId)
+
+  const selected = (patients ?? []).find((p) => p.patient_id === selectedId)
 
   return (
     <div className="rise">
@@ -31,17 +48,20 @@ export default function Patients() {
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <label className="relative flex flex-1 items-center sm:max-w-md">
-  <SearchIcon className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
-  <input
-    type="text"
-    onChange={(e) => setQ(e.target.value)}
-    className="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-periwinkle focus:ring-2 focus:ring-periwinkle/20"
-    placeholder="Search by patient name or ID (e.g. AMP-2026-0003)"
-    autoFocus
-  />
-</label>
+          <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-periwinkle focus:ring-2 focus:ring-periwinkle/20"
+            placeholder="Search by patient name or ID (e.g. AMP-2026-0003)"
+            autoFocus
+          />
+        </label>
         {can('patients.register') && (
-          <button onClick={() => setRegisterOpen(true)} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-indigo-deep px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-900/20 transition hover:brightness-110">
+          <button
+            onClick={() => setRegisterOpen(true)}
+            className="ml-auto inline-flex items-center gap-2 rounded-xl bg-indigo-deep px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-900/20 transition hover:brightness-110"
+          >
             <Plus className="h-4 w-4" /> Register patient
           </button>
         )}
@@ -50,45 +70,76 @@ export default function Patients() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1.15fr]">
         <section className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
           <div className="flex items-end justify-between bg-gradient-to-r from-indigo-100 to-sky-100 px-5 py-4">
-            <div><h2 className="text-lg font-extrabold text-indigo-deep">Patient directory</h2><p className="text-xs text-indigo-900/60">{results.length} of {patients.length} records available on this device</p></div>
+            <div>
+              <h2 className="text-lg font-extrabold text-indigo-deep">Patient directory</h2>
+              <p className="text-xs text-indigo-900/60">
+                {results.length} of {(patients ?? []).length} records available on this device
+              </p>
+            </div>
             <p className="tracked text-[10px] font-bold uppercase text-indigo-900/50">Patient ID · A–Z</p>
           </div>
           <ul className="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
             {results.map((p) => (
               <li key={p.patient_id}>
-                <button onClick={() => setSelectedId(p.patient_id)} className={`flex w-full items-center gap-3 px-5 py-3.5 text-left transition hover:bg-indigo-50/50 ${selectedId === p.patient_id ? 'bg-indigo-50' : ''}`}>
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-rose-400">{initials(`${p.first_name} ${p.last_name}`)}</span>
+                <button
+                  onClick={() => setSelectedId(p.patient_id)}
+                  className={`flex w-full items-center gap-3 px-5 py-3.5 text-left transition hover:bg-indigo-50/50 ${
+                    selectedId === p.patient_id ? 'bg-indigo-50' : ''
+                  }`}
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-bold text-rose-400">
+                    {initials(`${p.first_name} ${p.last_name}`)}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-sm font-bold text-indigo-deep">{p.first_name} {p.last_name}{p.sync_status === 'pending' && <Pending />}</span>
-                    <span className="block truncate text-xs text-slate-500">{p.patient_id} · {p.gender} · DOB {fmtDate(p.dob)}</span>
+                    <span className="flex items-center gap-2 text-sm font-bold text-indigo-deep">
+                      {p.first_name} {p.last_name}
+                      {p.sync_status === 'pending' && <Pending />}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {p.patient_id} · {p.gender} · DOB {fmtDate(p.dob)}
+                    </span>
                   </span>
                   <span className="text-[11px] text-slate-400">{visitCount.get(p.patient_id) || 0} visits</span>
                   <ArrowUpRight className="h-4 w-4 text-rose-300" />
                 </button>
               </li>
             ))}
-            {results.length === 0 && <li className="p-8 text-center text-sm text-slate-500">No patient matches “{q}”.</li>}
+            {results.length === 0 && (
+              <li className="p-8 text-center text-sm text-slate-500">No patient matches “{q}”.</li>
+            )}
           </ul>
         </section>
 
-        {selected
-          ? <PatientChart patient={selected} onAddVisit={() => setVisitFor(selected)} />
-          : (
-            <section className="grid place-items-center rounded-2xl bg-sky-50 p-10 text-center">
-              <div>
-                <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-white text-indigo-600 shadow-sm"><Users className="h-5 w-5" /></span>
-                <h3 className="mt-4 text-lg font-extrabold">Select a patient</h3>
-                <p className="mx-auto mt-1 max-w-xs text-sm text-slate-500">Choose a patient from the directory to review their profile and visit history.</p>
-                {can('patients.register') && <button onClick={() => setRegisterOpen(true)} className="btn-ghost mt-5"><Plus className="h-4 w-4" /> Register new patient</button>}
-              </div>
-            </section>
-          )}
+        {selected ? (
+          <PatientChart patient={selected} onAddVisit={() => setVisitFor(selected)} />
+        ) : (
+          <section className="grid place-items-center rounded-2xl bg-sky-50 p-10 text-center">
+            <div>
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-white text-indigo-600 shadow-sm">
+                <Users className="h-5 w-5" />
+              </span>
+              <h3 className="mt-4 text-lg font-extrabold">Select a patient</h3>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-slate-500">
+                Choose a patient from the directory to review their profile and visit history.
+              </p>
+              {can('patients.register') && (
+                <button onClick={() => setRegisterOpen(true)} className="btn-ghost mt-5">
+                  <Plus className="h-4 w-4" /> Register new patient
+                </button>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       <RegisterPatientDialog
         open={registerOpen}
         onClose={() => setRegisterOpen(false)}
-        onDone={(id) => { setRegisterOpen(false); setSelectedId(id); setQ('') }}
+        onDone={(id) => {
+          setRegisterOpen(false)
+          setSelectedId(id)
+          setQ('')
+        }}
       />
       <VisitDialog patient={visitFor} onClose={() => setVisitFor(null)} />
     </div>
@@ -96,13 +147,19 @@ export default function Patients() {
 }
 
 function Pending() {
-  return <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-700">Pending</span>
+  return (
+    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-700">
+      Pending
+    </span>
+  )
 }
 
 function PatientChart({ patient, onAddVisit }) {
   const { visits, dispensing, can } = useWorkspace()
-  const history = visits.filter((v) => v.patient_id === patient.patient_id).sort((a, b) => b.visit_date.localeCompare(a.visit_date))
-  const meds = dispensing.filter((d) => d.patient_id === patient.patient_id)
+  const history = (visits ?? [])
+    .filter((v) => v.patient_id === patient.patient_id)
+    .sort((a, b) => b.visit_date.localeCompare(a.visit_date))
+  const meds = (dispensing ?? []).filter((d) => d.patient_id === patient.patient_id)
   const clinical = can('patients.history')
   const canAdd = can('visits.intake') || can('visits.vitals') || can('visits.clinical')
   const age = Math.floor((Date.now() - new Date(patient.dob)) / 3.15576e10)
@@ -110,21 +167,41 @@ function PatientChart({ patient, onAddVisit }) {
   return (
     <section className="card rise overflow-hidden">
       <div className="flex flex-wrap items-start gap-4 border-b border-slate-100 p-6">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-lg font-extrabold text-white">{initials(`${patient.first_name} ${patient.last_name}`)}</span>
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-lg font-extrabold text-white">
+          {initials(`${patient.first_name} ${patient.last_name}`)}
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold">{patient.first_name} {patient.last_name}{patient.sync_status === 'pending' && <Pending />}</h2>
+          <h2 className="flex items-center gap-2 text-2xl font-extrabold">
+            {patient.first_name} {patient.last_name}
+            {patient.sync_status === 'pending' && <Pending />}
+          </h2>
           <p className="font-mono text-sm font-bold text-indigo-600">{patient.patient_id}</p>
-          <p className="mt-1 text-xs text-slate-500">{patient.gender} · {age} yrs · DOB {fmtDate(patient.dob)} · {patient.address} · {patient.contact_number || 'No contact recorded'}</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {patient.gender} · {age} yrs · DOB {fmtDate(patient.dob)} · {patient.address} ·{' '}
+            {patient.contact_number || 'No contact recorded'}
+          </p>
         </div>
-        {canAdd && <button onClick={onAddVisit} className="btn-dark py-2"><Plus className="h-4 w-4" /> New visit</button>}
+        {canAdd && (
+          <button onClick={onAddVisit} className="btn-dark py-2">
+            <Plus className="h-4 w-4" /> New visit
+          </button>
+        )}
       </div>
 
       <div className="p-6">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Visit history · {history.length}</h3>
-          {!clinical && <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500"><EyeOff className="h-3 w-3" /> Clinical notes hidden for your role</span>}
+          <h3 className="text-sm font-extrabold uppercase tracking-wide text-slate-500">
+            Visit history · {history.length}
+          </h3>
+          {!clinical && (
+            <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+              <EyeOff className="h-3 w-3" /> Clinical notes hidden for your role
+            </span>
+          )}
         </div>
-        {history.length === 0 && <p className="mt-4 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No visits recorded yet.</p>}
+        {history.length === 0 && (
+          <p className="mt-4 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">No visits recorded yet.</p>
+        )}
         <ol className="relative mt-4 space-y-4 border-l-2 border-indigo-100 pl-5">
           {history.map((v) => {
             const vm = meds.filter((d) => d.visit_id === v.visit_id)
@@ -134,7 +211,9 @@ function PatientChart({ patient, onAddVisit }) {
                 <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold">{fmtDate(v.visit_date)}</p>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">{v.purpose_of_visit}</span>
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+                      {v.purpose_of_visit}
+                    </span>
                     {v.sync_status === 'pending' && <Pending />}
                     <span className="ml-auto text-[11px] text-slate-400">{userName(v.attending_staff_id)}</span>
                   </div>
@@ -149,17 +228,44 @@ function PatientChart({ patient, onAddVisit }) {
                           {v.vitals_json.pulse && <Vital k="Pulse" v={`${v.vitals_json.pulse} bpm`} />}
                         </div>
                       )}
-                      {v.chief_complaint && <p className="mt-2 text-xs text-slate-600"><b>Complaint:</b> {v.chief_complaint}</p>}
-                      {v.diagnosis && <p className="mt-1 text-xs text-slate-600"><b>Diagnosis:</b> {v.diagnosis}</p>}
-                      {v.clinical_notes && <p className="mt-1 text-xs text-slate-600"><b>Notes:</b> {v.clinical_notes}</p>}
-                      {v.prescription_notes && <p className="mt-1 flex items-center gap-1 text-xs text-slate-600"><ClipboardList className="h-3 w-3" /> {v.prescription_notes}</p>}
+                      {v.chief_complaint && (
+                        <p className="mt-2 text-xs text-slate-600">
+                          <b>Complaint:</b> {v.chief_complaint}
+                        </p>
+                      )}
+                      {v.diagnosis && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          <b>Diagnosis:</b> {v.diagnosis}
+                        </p>
+                      )}
+                      {v.clinical_notes && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          <b>Notes:</b> {v.clinical_notes}
+                        </p>
+                      )}
+                      {v.prescription_notes && (
+                        <p className="mt-1 flex items-center gap-1 text-xs text-slate-600">
+                          <ClipboardList className="h-3 w-3" /> {v.prescription_notes}
+                        </p>
+                      )}
                       {vm.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
-                          {vm.map((d) => <span key={d.transaction_id} className="flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"><Pill className="h-3 w-3" /> {supplyById(d.supply_id)?.item_name} × {d.quantity_dispensed}</span>)}
+                          {vm.map((d) => (
+                            <span
+                              key={d.transaction_id}
+                              className="flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"
+                            >
+                              <Pill className="h-3 w-3" /> {supplyById(d.supply_id)?.item_name} × {d.quantity_dispensed}
+                            </span>
+                          ))}
                         </div>
                       )}
                     </>
-                  ) : v.chief_complaint && can('visits.intake') ? <p className="mt-2 text-xs text-slate-600"><b>Intake:</b> {v.chief_complaint}</p> : null}
+                  ) : v.chief_complaint && can('visits.intake') ? (
+                    <p className="mt-2 text-xs text-slate-600">
+                      <b>Intake:</b> {v.chief_complaint}
+                    </p>
+                  ) : null}
                 </div>
               </li>
             )
@@ -170,5 +276,8 @@ function PatientChart({ patient, onAddVisit }) {
   )
 }
 
-const Vital = ({ k, v }) => <span className="rounded-md bg-white px-2 py-0.5 ring-1 ring-slate-200"><b className="text-slate-500">{k}</b> {v}</span>
-
+const Vital = ({ k, v }) => (
+  <span className="rounded-md bg-white px-2 py-0.5 ring-1 ring-slate-200">
+    <b className="text-slate-500">{k}</b> {v}
+  </span>
+)
