@@ -10,6 +10,8 @@ const EMPTY_MED = {
   quantity_dispensed: ''
 }
 
+const QUICK_DOSAGES = ['5mg', '500mg', '1 tab BID', '1 tab TID', '5 mL']
+
 export default function VisitDialog({ patient, onClose }) {
   const { addVisit, can, user } = useWorkspace()
   const [f, setF] = useState({
@@ -25,7 +27,7 @@ export default function VisitDialog({ patient, onClose }) {
   })
   const [dispensedMeds, setDispensedMeds] = useState([{ ...EMPTY_MED }])
 
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const set = (k) => (e) => setF((prev) => ({ ...prev, [k]: e.target.value }))
 
   const updateMed = (index, field, value) => {
     setDispensedMeds((prev) =>
@@ -50,6 +52,7 @@ export default function VisitDialog({ patient, onClose }) {
 
   const save = (e) => {
     e.preventDefault()
+
     const v = {}
     if (f.bp) v.bp = f.bp
     if (f.temp) v.temp = Number(f.temp)
@@ -69,7 +72,7 @@ export default function VisitDialog({ patient, onClose }) {
             medicine_name: m.medicine_name.trim(),
             form: m.form.trim(),
             dosage_instructions: m.dosage_instructions.trim(),
-            quantity_dispensed: Number(m.quantity_dispensed) || 0
+            quantity_dispensed: Math.max(0, Number(m.quantity_dispensed) || 0)
           }))
       : []
 
@@ -82,13 +85,16 @@ export default function VisitDialog({ patient, onClose }) {
       prescription_notes: clinical ? f.prescription_notes : '',
       dispensed_medicines: formattedMeds
     })
+
     onClose()
   }
 
   return (
     <Modal open onClose={onClose} width="max-w-xl" label="New visit">
       <form onSubmit={save}>
-        <p className="tracked text-[10px] font-bold uppercase text-indigo-500">{user.role}</p>
+        <p className="tracked text-[10px] font-bold uppercase text-indigo-500">
+          {user.role}
+        </p>
         <h2 className="mt-1 text-xl font-extrabold">
           New visit · {patient.first_name} {patient.last_name}
         </h2>
@@ -105,7 +111,9 @@ export default function VisitDialog({ patient, onClose }) {
               onChange={set('purpose_of_visit')}
             >
               {VISIT_PURPOSES.map((p) => (
-                <option key={p}>{p}</option>
+                <option key={p} value={p}>
+                  {p}
+                </option>
               ))}
             </select>
           </div>
@@ -130,6 +138,7 @@ export default function VisitDialog({ patient, onClose }) {
                   onChange={set('bp')}
                 />
               </div>
+
               <div>
                 <label className="label">Temperature (°C)</label>
                 <input
@@ -140,6 +149,7 @@ export default function VisitDialog({ patient, onClose }) {
                   onChange={set('temp')}
                 />
               </div>
+
               <div>
                 <label className="label">Weight (kg)</label>
                 <input
@@ -150,6 +160,7 @@ export default function VisitDialog({ patient, onClose }) {
                   onChange={set('weight')}
                 />
               </div>
+
               <div>
                 <label className="label">Pulse (bpm)</label>
                 <input
@@ -159,6 +170,7 @@ export default function VisitDialog({ patient, onClose }) {
                   onChange={set('pulse')}
                 />
               </div>
+
               <div className="sm:col-span-2">
                 <label className="label">Clinical notes</label>
                 <textarea
@@ -198,7 +210,7 @@ export default function VisitDialog({ patient, onClose }) {
                   <button
                     type="button"
                     onClick={addMedRow}
-                    className="btn-ghost text-xs py-1 px-2"
+                    className="btn-ghost px-2 py-1 text-xs"
                   >
                     + Add medicine
                   </button>
@@ -213,6 +225,7 @@ export default function VisitDialog({ patient, onClose }) {
                       <div>
                         <label className="label">Medicine name</label>
                         <input
+                          type="text"
                           className="input"
                           placeholder="e.g., Amoxicillin 500mg"
                           value={med.medicine_name}
@@ -225,6 +238,7 @@ export default function VisitDialog({ patient, onClose }) {
                       <div>
                         <label className="label">Type / form</label>
                         <input
+                          type="text"
                           className="input"
                           placeholder="e.g., Capsule, Tablet, Syrup"
                           value={med.form}
@@ -232,26 +246,41 @@ export default function VisitDialog({ patient, onClose }) {
                         />
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-2">
                         <label className="label">Dosage / sig instructions</label>
                         <input
+                          type="text"
                           className="input"
-                          placeholder="e.g., 1 cap every 8 hours for 7 days"
+                          placeholder="e.g., 5mg or 1 cap every 8 hours for 7 days"
                           value={med.dosage_instructions}
                           onChange={(e) =>
                             updateMed(idx, 'dosage_instructions', e.target.value)
                           }
                         />
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {QUICK_DOSAGES.map((item) => (
+                            <button
+                              key={item}
+                              type="button"
+                              onClick={() =>
+                                updateMed(idx, 'dosage_instructions', item)
+                              }
+                              className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
+                            >
+                              {item}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-2">
                         <label className="label">Quantity dispensed</label>
                         <div className="flex items-center gap-2">
                           <input
-                            className="input"
                             type="number"
                             min="0"
                             step="1"
+                            className="input"
                             placeholder="0"
                             value={med.quantity_dispensed}
                             onChange={(e) =>
@@ -262,7 +291,7 @@ export default function VisitDialog({ patient, onClose }) {
                             <button
                               type="button"
                               onClick={() => removeMedRow(idx)}
-                              className="btn-ghost text-xs px-2 py-1 text-red-600"
+                              className="btn-ghost px-2 py-1 text-xs text-red-600"
                             >
                               Remove
                             </button>
@@ -287,7 +316,9 @@ export default function VisitDialog({ patient, onClose }) {
           <button type="button" onClick={onClose} className="btn-ghost">
             Cancel
           </button>
-          <button className="btn-dark py-2">Save visit</button>
+          <button type="submit" className="btn-dark py-2">
+            Save visit
+          </button>
         </div>
       </form>
     </Modal>
