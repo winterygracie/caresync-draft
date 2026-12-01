@@ -10,8 +10,6 @@ const EMPTY_MED = {
   quantity_dispensed: ''
 }
 
-const QUICK_DOSAGES = ['5mg', '500mg', '1 tab BID', '1 tab TID', '5 mL']
-
 export default function VisitDialog({ patient, onClose }) {
   const { addVisit, can, user } = useWorkspace()
   const [f, setF] = useState({
@@ -257,20 +255,6 @@ export default function VisitDialog({ patient, onClose }) {
                             updateMed(idx, 'dosage_instructions', e.target.value)
                           }
                         />
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {QUICK_DOSAGES.map((item) => (
-                            <button
-                              key={item}
-                              type="button"
-                              onClick={() =>
-                                updateMed(idx, 'dosage_instructions', item)
-                              }
-                              className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
-                            >
-                              {item}
-                            </button>
-                          ))}
-                        </div>
                       </div>
 
                       <div className="sm:col-span-2">
